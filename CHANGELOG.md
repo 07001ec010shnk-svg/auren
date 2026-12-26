@@ -1,0 +1,42 @@
+# Changelog
+
+All notable changes to Auren are listed here.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+Auren uses semantic versions.
+
+## [Unreleased]
+
+## [v1.1.0] - 2026-12-26
+
+### Added
+- Code workspace actions: `search_code` and `read_code_file` (GREEN, no approval),
+  `write_code_file` (YELLOW, approval card shows a unified diff) and `run_command`
+  (RED, always needs approval; system, disk and elevation commands are blocked locally).
+- Step timing log lines in `auren.log` for interpret, plan and each step.
+- Home page safety promise line and a coding example task.
+- `tests/test_code_workspace.py` with 4 tests for the new actions.
+- README "Get the code" step, build prerequisites and code workspace feature note.
+
+### Changed
+- Prompts tell the AI to use `run_command` for shell commands, not to type commands
+  into a terminal window.
+- `write_code_file` results are verified by the local verifier.
+
+### Security
+- `run_command` is always RED and needs single-use approval bound to the exact command.
+- No change to the permanent payment blocker, approval binding or emergency stop.
+
+## [v1.0.0] - 2026-12-26
+
+### Added
+- First public release of Auren, a Windows desktop AI computer operator.
+- Gemini-first task loop: interpret, plan, observe, act, verify, recover.
+- Real Windows automation: apps, keyboard and mouse, UI Automation, files and
+  documents, browser (Playwright), read-only web crawling (Crawl4AI), WhatsApp and email.
+- Local safety engine: permanent payment blocker, GREEN / YELLOW / RED risk tiers,
+  single-use approvals bound to the exact action, emergency stop hotkey
+  `Ctrl + Alt + Shift + S`, private windows never captured, screenshot consent.
+- Desktop app (PySide6) with Home, Assistant, Computer, History, Safety and Settings pages.
+- Loop guard, speed modes, takeover pause, live view overlay, voice input,
+  teach mode and local history in SQLite.
+- MIT license.
