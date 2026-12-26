@@ -15,6 +15,10 @@ Auren uses semantic versions.
 ### Changed
 - Prompts tell the AI not to open Chrome, Edge or Firefox by name unless the user names that browser.
 
+### Fixed
+- The AI no longer adds details the user did not say. For example, a search for best online courses
+  no longer becomes "best selling online courses 2024". Search queries use only the user's words.
+
 ## [v1.1.0] - 2026-12-26
 
 ### Added
