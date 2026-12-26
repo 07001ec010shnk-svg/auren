@@ -73,6 +73,16 @@ This project uses Crawl4AI (https://github.com/unclecode/crawl4ai) for web data 
 
 ## Setup
 
+### 0. Get the code
+
+Download the repo as a ZIP (**Code → Download ZIP** on GitHub) and extract it, or clone it:
+
+```powershell
+git clone https://github.com/07001ec010shnk-svg/auren.git
+```
+
+You need internet access for the setup step, because pip downloads the packages.
+
 ### 1. Quick setup with the script
 
 ```powershell
@@ -314,12 +324,15 @@ only, sets the name field to "Buffy", clicks **Greet** and checks that the label
 
 ## Build the Windows app
 
+Run setup first (see [Setup](#setup)) so `.venv` exists. The build runs the test suite, which
+needs the packages installed by setup.
+
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build.ps1
 ```
 
 The script runs the tests (skip with `-SkipTests`), then builds a one-folder PyInstaller package
-with no console window:
+with no console window. The first build takes several minutes:
 
 ```
 dist\Auren\Auren.exe
