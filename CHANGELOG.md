@@ -6,6 +6,8 @@ Auren uses semantic versions.
 
 ## [Unreleased]
 
+## [v1.1.1] - 2026-12-26
+
 ### Added
 - Auren detects the Windows default browser and installed Chromium-based browsers.
   Browser actions use the default browser when it can be automated, then another
