@@ -53,6 +53,7 @@ EXAMPLES = (
     "Find PDFs in Downloads and list them",
     "Read a document and create an Excel summary on my Desktop",
     "Open Chrome and search for the latest AI news",
+    "Fix a bug in a Python file and run its tests",
 )
 
 PAGE_TITLES = {
@@ -290,6 +291,12 @@ class MainWindow(QMainWindow):
         )
         sub.setWordWrap(True)
         layout.addWidget(sub)
+        promise = make_label(
+            "Auren never makes payments. Risky steps always ask you first. Private windows are never captured.",
+            "mutedSmall",
+        )
+        promise.setWordWrap(True)
+        layout.addWidget(promise)
 
         self.setup_banner = make_label("", "badge")
         self.setup_banner.setWordWrap(True)

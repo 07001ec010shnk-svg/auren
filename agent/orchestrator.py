@@ -26,6 +26,7 @@ from ai.gemini_client import GeminiClient, GeminiError
 from ai.response_validator import ResponseValidationError
 from ai.task_interpreter import TaskInterpreter
 from ai.task_planner import TaskPlanner
+from computer import code_workspace
 from computer import documents
 from computer import window_manager as wm
 from computer.screen_capture import ScreenCapturer
@@ -592,6 +593,33 @@ class Orchestrator:
                 "content": steps_text or f'Playbook "{name}"',
                 "consequences": "Auren will replay these recorded clicks and keys on your desktop. This can change data in the target app.",
             }
+        if action.type == ActionType.RUN_COMMAND:
+            command = str(p.get("command") or action.target or "").strip()
+            cwd = str(p.get("cwd") or p.get("path") or "").strip() or str(Path.home())
+            return {
+                "title": f"Run command: {command}"[:120],
+                "recipient": "",
+                "destination": cwd,
+                "content": f"Command:\n{command}\n\nFolder: {cwd}",
+                "consequences": "Auren will run this exact command on your computer. It can change files or settings in this folder.",
+            }
+        if action.type == ActionType.WRITE_CODE_FILE:
+            destination = str(p.get("path") or action.target or "")
+            try:
+                preview = code_workspace.preview_write(destination, p.get("content", ""))
+                diff = preview["diff"]
+                created = preview["created"]
+                resolved = preview["path"]
+            except Exception as exc:
+                diff, created, resolved = f"(diff preview failed: {exc})", False, destination
+            name = Path(resolved).name or resolved
+            return {
+                "title": (f"Create code file: {name}" if created else f"Edit code file: {name}")[:120],
+                "recipient": "",
+                "destination": resolved,
+                "content": diff,
+                "consequences": "Auren will write this file. Check the diff (lines with - are removed, lines with + are added).",
+            }
         if action.type == ActionType.WHATSAPP_SEND:
             recipient = str(p.get("contact", "")).strip()
             content = str(p.get("message", ""))
@@ -884,6 +912,7 @@ class Orchestrator:
             return self._finish(ctx, TaskStatus.FAILED, f"AI is not configured correctly: {exc}")
 
         # 1. Interpret.
+        t_phase = time.monotonic()
         try:
             intent = self._interpreter.interpret(text)
         except (GeminiError, ResponseValidationError) as exc:
@@ -892,6 +921,7 @@ class Orchestrator:
             log.exception("Interpreter error")
             return self._finish(ctx, TaskStatus.FAILED, f"I could not understand the request: {exc}")
 
+        log.info("Timing task=%s phase=interpret %.2fs", ctx.task_id, time.monotonic() - t_phase)
         # The interpreted goal gets its own payment scan (model may rephrase).
         goal_block = self.policy.payment_blocker.check_intent(intent.goal)
         if goal_block.blocked:
@@ -920,6 +950,7 @@ class Orchestrator:
 
         # 2. Plan.
         self._set_status(ctx, TaskStatus.RUNNING, "Making a plan...")
+        t_phase = time.monotonic()
         try:
             plan = self._planner.create_plan(intent, context_text=self._context_summary(), notes_text=memory_text)
         except (GeminiError, ResponseValidationError) as exc:
@@ -929,6 +960,7 @@ class Orchestrator:
             if answer is None:
                 return self._finish(ctx, TaskStatus.STOPPED, "Task stopped while waiting for your answer.")
             ctx.clarifications.append(Clarification(question=plan.clarification_question, answer=answer))
+        log.info("Timing task=%s phase=plan %.2fs", ctx.task_id, time.monotonic() - t_phase)
         ctx.plan = plan
         self.state.set_plan(ctx.task_id, ctx.goal, len(plan.steps))
         self._emit("plan", task_id=ctx.task_id, plan=plan.model_dump())
@@ -953,7 +985,9 @@ class Orchestrator:
                 and (ctx.last_action_ok is True or ctx.last_action_ok is None)
             ) or (ctx.last_action_ok is False and ctx.involves_ui)
             self._set_status(ctx, TaskStatus.RUNNING, "Thinking about the next step...")
+            t_step = time.monotonic()
             observation, screenshot = self._observe(ctx, want_visual=got_visual_last)
+            t_observe = time.monotonic() - t_step
 
             # Local loop guard: stop or steer the model when nothing changes.
             stall = guard.observe(observation, screenshot, track=ctx.involves_ui)
@@ -969,6 +1003,7 @@ class Orchestrator:
                 observation += f"\n\nProgress check (local): {stall.reason} {stall.hint}"
                 note = stall.hint or note
 
+            t_model = time.monotonic()
             try:
                 action = self._planner.next_action(
                     goal=ctx.goal,
@@ -993,6 +1028,7 @@ class Orchestrator:
                 log.exception("Planner error")
                 return self._finish(ctx, TaskStatus.FAILED, f"I could not choose the next action: {exc}")
 
+            t_model = time.monotonic() - t_model
             note = ""
             ctx.last_action = action
             ctx.last_action_ok = None
@@ -1175,7 +1211,13 @@ class Orchestrator:
                     role="status",
                 )
             self._emit("action_started", task_id=ctx.task_id, action=action.model_dump(), description=action.describe(), risk=decision.risk.value)
+            t_action = time.monotonic()
             result = self.engine.execute(action)
+            log.info(
+                "Timing task=%s step=%s action=%s observe=%.2fs model=%.2fs action_time=%.2fs total=%.2fs",
+                ctx.task_id, ctx.steps_used + 1, action.type.value, t_observe, t_model,
+                time.monotonic() - t_action, time.monotonic() - t_step,
+            )
             verify = self.verifier.verify(action, result)
             self._record(ctx, action, result, verified=verify.verified, risk=decision.risk, note=("approved" if approval_id else ""))
 

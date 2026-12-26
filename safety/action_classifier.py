@@ -21,6 +21,8 @@ GREEN_ACTIONS = {
     ActionType.FIND_FILES,
     ActionType.LIST_DIR,
     ActionType.FOLDER_SIZES,
+    ActionType.SEARCH_CODE,
+    ActionType.READ_CODE_FILE,
     ActionType.READ_DOCUMENT,
     ActionType.CREATE_FOLDER,
     ActionType.OPEN_URL,
@@ -51,6 +53,7 @@ RED_ACTIONS = {
     ActionType.WHATSAPP_SEND,
     ActionType.EMAIL_SEND,
     ActionType.DELETE_FILE,
+    ActionType.RUN_COMMAND,
 }
 
 # Writing a new file is routine; overwriting an existing one needs approval.
@@ -97,6 +100,14 @@ class ActionClassifier:
                 risk=RiskLevel.RED,
                 requires_approval=True,
                 reason=self._red_reason(action),
+            )
+
+        if t == ActionType.WRITE_CODE_FILE:
+            return PolicyDecision(
+                allowed=True,
+                risk=RiskLevel.YELLOW,
+                requires_approval=confirm_yellow,
+                reason="This writes a code file. The approval shows the diff (before and after).",
             )
 
         if t in _WRITE_ACTIONS:
@@ -155,4 +166,6 @@ class ActionClassifier:
             return "Sends an email to another person."
         if action.type == ActionType.DELETE_FILE:
             return "Deletes data from disk."
+        if action.type == ActionType.RUN_COMMAND:
+            return "Runs a shell command on your computer."
         return "Externally visible or consequential action."

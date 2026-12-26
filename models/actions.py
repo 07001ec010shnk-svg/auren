@@ -36,6 +36,11 @@ class ActionType(str, Enum):
     MOVE_FILE = "move_file"
     RENAME_FILE = "rename_file"
     DELETE_FILE = "delete_file"
+    # Coding workspace
+    SEARCH_CODE = "search_code"
+    READ_CODE_FILE = "read_code_file"
+    WRITE_CODE_FILE = "write_code_file"
+    RUN_COMMAND = "run_command"
     # Browser
     OPEN_URL = "open_url"
     BROWSER_SEARCH = "browser_search"
@@ -130,6 +135,14 @@ class Action(BaseModel):
             return f"Run saved playbook '{p.get('name', self.target)}"[:80]
         if t == ActionType.FOLDER_SIZES:
             return f"Measure folder sizes in {p.get('path', self.target) or 'folder'}"
+        if t == ActionType.SEARCH_CODE:
+            return f"Search code for '{p.get('query', self.target)}"[:80]
+        if t == ActionType.READ_CODE_FILE:
+            return f"Read {p.get('path', self.target)}"
+        if t == ActionType.WRITE_CODE_FILE:
+            return f"Edit {p.get('path', self.target)}"
+        if t == ActionType.RUN_COMMAND:
+            return f"Run command: {p.get('command', '')}"[:120]
         if t == ActionType.FINISH:
             return "Finish task"
         parts = [t.value]

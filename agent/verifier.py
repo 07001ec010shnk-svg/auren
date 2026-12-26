@@ -33,6 +33,11 @@ class Verifier:
                 if active and result.data.get("hwnd") and active.hwnd == result.data.get("hwnd"):
                     return VerifyOutcome(True, "The window is in the foreground.")
                 return VerifyOutcome(False, "The window is not confirmed to be in the foreground.")
+            if t == ActionType.WRITE_CODE_FILE:
+                path = documents.resolve_path(p.get("path", ""))
+                if not path.is_file():
+                    return VerifyOutcome(False, f"The file {path} was not found on disk.")
+                return VerifyOutcome(True, f"File exists ({path.stat().st_size} bytes).")
             if t in (ActionType.WRITE_FILE, ActionType.CREATE_DOCUMENT, ActionType.CREATE_SPREADSHEET):
                 path = documents.resolve_path(p.get("path", ""))
                 if t in (ActionType.CREATE_DOCUMENT,):

@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from browser.crawl4ai_tool import CrawlError
+from computer import code_workspace
 from computer import documents
 from computer import keyboard
 from computer import window_manager as wm
@@ -610,6 +611,73 @@ class ExecutionEngine:
             ),
             data=info,
             observation=observation,
+        )
+
+    def _do_search_code(self, action: Action) -> ActionResult:
+        p = action.params
+        info = code_workspace.search_code(
+            p.get("query") or action.target,
+            directory=p.get("directory") or p.get("path"),
+            extensions=p.get("extensions") or None,
+            max_results=int(p.get("max_results", 40) or 40),
+        )
+        matches = info["matches"]
+        if not matches:
+            message = f"No lines matched '{info['query']}' in {info['root']}."
+            return ActionResult(success=True, message=message, data=info, observation=message)
+        listing = "\n".join(f"- {m['path']}:{m['line']}: {m['text']}" for m in matches)
+        return ActionResult(
+            success=True,
+            message=f"Found {len(matches)} matching line(s) in {info['root']}.",
+            data=info,
+            observation=f"Matches for '{info['query']}':\n{listing}",
+        )
+
+    def _do_read_code_file(self, action: Action) -> ActionResult:
+        p = action.params
+        info = code_workspace.read_code_file(
+            p.get("path") or action.target,
+            start_line=int(p.get("start_line", 1) or 1),
+            max_lines=int(p.get("max_lines", 200) or 200),
+        )
+        note = " (more lines follow)" if info["truncated"] else ""
+        return ActionResult(
+            success=True,
+            message=f"Read {Path(info['path']).name} lines {info['start_line']}-{info['end_line']} of {info['total_lines']}{note}.",
+            data=info,
+            observation=f"{info['path']} (lines {info['start_line']}-{info['end_line']} of {info['total_lines']}):\n{info['text']}",
+        )
+
+    def _do_write_code_file(self, action: Action) -> ActionResult:
+        p = action.params
+        if "path" not in p or "content" not in p:
+            return ActionResult(success=False, error="write_code_file needs 'path' and 'content'.")
+        info = code_workspace.write_code_file(p["path"], p["content"])
+        verb = "Created" if info["created"] else ("Updated" if info["changed"] else "Unchanged")
+        return ActionResult(
+            success=True,
+            message=f"{verb} {Path(info['path']).name} at {info['path']}.",
+            data=info,
+            observation=f"{verb}: {info['path']}",
+        )
+
+    def _do_run_command(self, action: Action) -> ActionResult:
+        p = action.params
+        info = code_workspace.run_command(
+            p.get("command") or action.target,
+            cwd=p.get("cwd") or p.get("path") or None,
+            timeout=int(p.get("timeout", 60) or 60),
+        )
+        if info["timed_out"]:
+            return ActionResult(success=False, error=info["output"], data=info, observation=info["output"])
+        ok = info["exit_code"] == 0
+        head = f"exit code {info['exit_code']} in {info['cwd']}"
+        return ActionResult(
+            success=ok,
+            message=("Command succeeded: " if ok else "Command failed: ") + head + ".",
+            error="" if ok else f"Command failed with exit code {info['exit_code']}.",
+            data=info,
+            observation=f"Command output ({head}):\n{info['output'] or '(no output)'}",
         )
 
     def _do_read_document(self, action: Action) -> ActionResult:

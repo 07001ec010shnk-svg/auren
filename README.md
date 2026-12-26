@@ -21,6 +21,7 @@ Every action is checked on your computer before it runs. Auren never makes payme
   - Keyboard and mouse input with focus, elevation and protected-window checks.
   - Windows UI Automation through comtypes (no pywinauto): find controls, click, set text, read text.
   - Files and documents: search, read/write text, Word (.docx), Excel (.xlsx), PDF (text), folders, move, rename, delete files and folders (a folder delete removes all its contents after one approval).
+  - Code workspace: search a project folder (`search_code`), read code files with line numbers (`read_code_file`), write or change a file after you approve the diff (`write_code_file`), and run one exact command such as a test or build (`run_command`, always RED and needs approval; system, disk and elevation commands are blocked locally).
   - Browser automation with Playwright (Chrome, Edge or bundled Chromium) with a safe fallback to your default browser.
   - Read-only web scraping with Crawl4AI: read one public page or a few pages of a public site as clean Markdown (`crawl_page`, `crawl_site`). Hard limits: 10 pages and depth 2 per run. It respects `robots.txt`, and it uses no cookies, logins, proxies, stealth or CAPTCHA handling.
 - **Safety engine**
