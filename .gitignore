@@ -1,0 +1,23 @@
+# Secrets — never commit
+.env
+api_keys.env
+*.key
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+build/
+dist/
+*.spec.bak
+
+# Local data
+logs/
+artifacts/
+*.db
+
+# Local tool state
+.freebuff/
