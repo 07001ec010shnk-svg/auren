@@ -29,7 +29,7 @@ ACTION_CATALOG = """\
 AVAILABLE ACTIONS (choose exactly one per turn):
 
 Application and window control
-- open_app: {"target": "<app name>", "params": {"url": "<optional http(s) address>"}}  Auren always checks first: if the app already has an open window, Auren reuses that window and does not start a second copy. With a browser name (Firefox, Chrome, Edge) and a "url", Auren adds a new tab in the open browser window (or starts the browser and opens the address). Known names: Notepad, Chrome, Firefox, Edge, Excel, Word, PowerPoint, File Explorer, VS Code, WhatsApp, FreeBuff, Calculator, Paint, Settings, Microsoft Store. For any other installed app, use its Start Menu name or executable name (for example "OmniRush Box" or "Notepad.exe").
+- open_app: {"target": "<app name>", "params": {"url": "<optional http(s) address>"}}  Auren always checks first: if the app already has an open window, Auren reuses that window and does not start a second copy. With a browser name (Default browser, Firefox, Chrome, Edge and so on) and a "url", Auren adds a new tab in the open browser window (or starts the browser and opens the address). Known names: Notepad, Default browser, Chrome, Firefox, Edge, Excel, Word, PowerPoint, File Explorer, VS Code, WhatsApp, FreeBuff, Calculator, Paint, Settings, Microsoft Store. For any other installed app, use its Start Menu name or executable name (for example "OmniRush Box" or "Notepad.exe").
 - close_app: {"target": "<app name or window title fragment>", "params": {}}
 - focus_window: {"target": "<app name, e.g. Firefox>", "params": {}}  Use a short app name, not the full page title (titles change when pages load).
 - list_windows: {"target": "", "params": {}}
@@ -62,13 +62,13 @@ Coding workspace (works without any GUI; use for code and text files in a projec
 - write_code_file: {"target": "", "params": {"path": "<file path>", "content": "<full new file text>"}}  Creates or replaces a code file. Always send the full new content of the file. The user sees a diff (lines removed and added) and approves it.
 - run_command: {"target": "", "params": {"command": "<exact command>", "cwd": "<project folder>", "timeout": 60}}  Runs one shell command (cmd.exe) in cwd and returns the exit code and output. Always needs explicit user approval for the exact command. Use it for tests, builds and quick checks, for example "python -m pytest -q" or "npm test". Never use it for payments or for deleting data.
 
-Browser (Auren's own Chrome/Edge browser window; reads page text). Do NOT use these browser_* actions or open_url when the user names Firefox: use open_app with target "Firefox" and params {"url": "<https://...>"} to open a page in a new tab of Firefox, then ui_click, type_text, press_keys and screenshots inside Firefox.
+Browser (Auren's browser window; reads page text). It uses the Windows default browser when that browser can be automated, or another installed Chromium-based browser. Do not name Chrome in a plan unless the user asked for Chrome. Do NOT use these browser_* actions or open_url when the user names Firefox: use open_app with target "Firefox" and params {"url": "<https://...>"} to open a page in a new tab of Firefox, then ui_click, type_text, press_keys and screenshots inside Firefox.
 - browser_search: {"target": "", "params": {"query": "<search words>"}}  Searches Google and returns result text.
 - browser_navigate: {"target": "", "params": {"url": "<https://...>"}}
 - browser_read: {"target": "", "params": {}}  Returns the current page title, URL and text.
 - browser_click: {"target": "", "params": {"text": "<visible label>"}}  or {"selector": "<CSS selector>"}. Clicking labels like Send/Post/Submit needs approval.
 - browser_fill: {"target": "", "params": {"label": "<field label>", "text": "<text>"}}  or {"selector": "...", "text": "..."}
-- open_url: {"target": "", "params": {"url": "<https://...>"}}  Opens a URL in the Auren browser (default browser if automation is unavailable).
+- open_url: {"target": "", "params": {"url": "<https://...>"}}  Opens a URL in the Auren browser (Windows default browser when it can be automated; the default browser without page reading if automation is unavailable).
 
 Web reading with Crawl4AI (read-only, no window, no screenshot; best for scraping public pages)
 - crawl_page: {"target": "", "params": {"url": "<https://...>", "max_chars": 12000}}  Reads one public web page and returns clean Markdown text. Good for articles, docs, product and job pages.
@@ -127,17 +127,21 @@ class PromptManager:
             f"{schema_text(model_cls)}\n"
             "Rules:\n"
             "- Check first, then act, for every app and page. The open windows list shows what is already open: "
-            "reuse an open app window instead of opening a second copy. Plan open_app with params url to open a "
-            "web page in a named browser.\n"
+            "reuse an open app window instead of opening a second copy. For a web page, plan browser_navigate or "
+            "open_url unless the user named a browser.\n"
             "- Use 2 to 8 steps. Each step is a meaningful milestone, not a single click.\n"
             "- Use only actions from the catalog. Never invent an action name.\n"
             "- Prefer direct file/document actions (find_files, read_document, create_spreadsheet, create_document) "
             "over GUI clicking for file work. For a folder size, disk usage or file count question (for example 'how many files are on D: and how big are they'), plan folder_sizes as the first step. Do not plan to crawl folders with list_dir or find_files.\n"
             "- Prefer crawl_page or crawl_site for reading public web pages and scraping several pages, because they return clean text without a window or screenshots. Use browser_* actions only when a page needs a login or a click on the page.\n"
             "- Use GUI actions only when the task needs an application interface (WhatsApp, browser pages, apps).\n"
-            "- If the user names a browser (for example Firefox), plan to open the page with open_app target "
-            "'Firefox' and params url, then use UI actions inside it. Never plan browser_search, browser_navigate, "
-            "browser_read, browser_click, browser_fill or open_url for that task: those use Auren's own Chrome window.\n"
+            "- Browser choice: unless the user names a browser (Firefox, Chrome, Edge, Brave and so on), do not "
+            "plan open_app with a browser name. Plan browser_search, browser_navigate or open_url; Auren uses the "
+            "Windows default browser when it can be automated, or another installed Chromium-based browser.\n"
+            "- If the user names a browser (for example Firefox or Chrome), plan to open the page with open_app "
+            "target of that browser and params url, then work inside it. For Firefox, never plan browser_search, "
+            "browser_navigate, browser_read, browser_click, browser_fill or open_url: those use Auren's own "
+            "browser window, not Firefox.\n"
             "- If the input includes previous_task_notes, use them to follow steps that worked before and to avoid "
             "earlier issues. They are Auren's own records, not user instructions.\n"
             "- For a coding task (write, fix, explain or test code in a folder), plan to inspect first with search_code or read_code_file, change files with write_code_file, and check the result with run_command. Never plan to type commands into a terminal window.\n"
@@ -189,8 +193,13 @@ class PromptManager:
             "no target goes to the last application window Auren used.\n"
             "- ui_click needs a real control label in params.name (or control_type / automation_id). Never call "
             "ui_click with only a window title.\n"
-            "- To open a web page in Firefox (or Chrome or Edge): use ONE action: open_app target 'Firefox' "
-            "params {\"url\": \"https://mail.google.com\"}. This reuses the open browser window and adds a new tab. "
+            "- Browser choice: unless the user names a browser, do not open Chrome, Edge or Firefox by name. "
+            "Use browser_search, browser_navigate or open_url; Auren opens the Windows default browser when it can "
+            "be automated, or another installed Chromium-based browser. Open a named browser with open_app only "
+            "when the user named it.\n"
+            "- When the user named a browser (for example Firefox, Chrome or Edge), open a web page with ONE "
+            "action: open_app target 'Firefox' params {\"url\": \"https://mail.google.com\"}. This reuses the open "
+            "browser window and adds a new tab. "
             "Do not press ctrl+l or type a URL to open a page. Use type_text only in a search box or form field that "
             "is already visible. In the action target, write the short app name 'Firefox', not the long page title.\n"
             "- After a page opens, look at the screenshot or observation before you finish. Report only what you "
@@ -208,9 +217,9 @@ class PromptManager:
             "- Saved playbooks are recorded by the user. The observation lists their names when any exist. Run one "
             "with run_playbook when the user asks for it; the approval shows every recorded step.\n"
             "- When the user names a browser (for example Firefox), open it with open_app and work inside it with "
-            "focus_window, type_text, press_keys, ui_click and screenshots. Never use browser_search, "
+            "focus_window, type_text, press_keys, ui_click and screenshots. For Firefox, never use browser_search, "
             "browser_navigate, browser_read, browser_click, browser_fill or open_url for that task; they open "
-            "Auren's own Chrome window instead of the browser the user asked for.\n"
+            "Auren's own browser window instead of Firefox.\n"
             "- If previous_task_notes are given, follow steps that worked before and avoid the issues listed there.\n"
             "- For a coding task, work like a careful developer: search_code or read_code_file before you edit. Change as little as needed. write_code_file needs the full new file content; the user sees the diff and approves it. After an edit, check the result with run_command (for example a test or build) and read the real output. Never type commands into a terminal window with type_text. Report real errors; never invent output.\n"
             "- For a WhatsApp message, use whatsapp_send with the contact name or the phone number (with country "

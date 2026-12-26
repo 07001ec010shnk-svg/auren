@@ -14,6 +14,7 @@ import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from browser import browser_detect
 from computer import window_manager as wm
 
 log = logging.getLogger(__name__)
@@ -117,9 +118,12 @@ APP_ALIASES["store"] = {"exe": "WinStore.App.exe"}
 
 # Exposed to Gemini so it uses a known friendly name.
 KNOWN_APPS = [
-    "Notepad", "Chrome", "Firefox", "Edge", "Excel", "Word", "PowerPoint", "File Explorer",
-    "VS Code", "WhatsApp", "FreeBuff", "Calculator", "Paint", "Settings", "Microsoft Store",
+    "Notepad", "Default browser", "Chrome", "Firefox", "Edge", "Excel", "Word", "PowerPoint",
+    "File Explorer", "VS Code", "WhatsApp", "FreeBuff", "Calculator", "Paint", "Settings",
+    "Microsoft Store",
 ]
+
+_DEFAULT_BROWSER_NAMES = {"default browser", "default", "system browser", "my browser", "web browser"}
 
 
 class AppNotFoundError(RuntimeError):
@@ -192,6 +196,11 @@ class ApplicationDetector:
         key = _normalize(original)
         if not key:
             raise AppNotFoundError("No application name was given.")
+        if key in _DEFAULT_BROWSER_NAMES:
+            browser = browser_detect.default_browser()
+            if browser is None:
+                raise AppNotFoundError("Auren could not find the Windows default browser.")
+            return AppInfo(name=key, kind="exe", target=browser.exe)
         spec = APP_ALIASES.get(key)
         if spec is None:
             # Unknown names are accepted only as a plain executable name on
@@ -247,8 +256,10 @@ class ApplicationDetector:
         if not url.lower().startswith(("http://", "https://")) or any(c.isspace() for c in url):
             raise AppNotFoundError("Only plain http:// or https:// addresses can be opened.")
         info = self.resolve(name)
-        if info.kind != "exe" or Path(info.target).name.lower() not in {"firefox.exe", "chrome.exe", "msedge.exe"}:
-            raise AppNotFoundError(f"'{name}' cannot open a web address directly. Use Firefox, Chrome or Edge.")
+        if info.kind != "exe" or not browser_detect.is_browser_exe(Path(info.target).name):
+            raise AppNotFoundError(
+                f"'{name}' cannot open a web address directly. Use a browser such as the default browser, Firefox, Chrome or Edge."
+            )
         try:
             subprocess.Popen([info.target, url], cwd=str(Path.home()))
         except Exception as exc:
@@ -257,11 +268,17 @@ class ApplicationDetector:
 
     def title_hint(self, name: str) -> str:
         key = _normalize(name)
+        if key in _DEFAULT_BROWSER_NAMES:
+            browser = browser_detect.default_browser()
+            return browser.name if browser else "default browser"
         spec = APP_ALIASES.get(key, {})
         return spec.get("title_hint", key.capitalize())
 
     def exe_name(self, name: str) -> str:
         key = _normalize(name)
+        if key in _DEFAULT_BROWSER_NAMES:
+            browser = browser_detect.default_browser()
+            return Path(browser.exe).name.lower() if browser else ""
         spec = APP_ALIASES.get(key, {})
         return str(spec.get("exe", "")).lower()
 

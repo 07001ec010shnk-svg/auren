@@ -24,8 +24,9 @@ class BrowserError(RuntimeError):
 
 
 class PlaywrightController:
-    def __init__(self, profile_dir: str | Path | None = None) -> None:
+    def __init__(self, profile_dir: str | Path | None = None, specs: list[dict] | None = None) -> None:
         self._profile_dir = Path(profile_dir) if profile_dir else None
+        self._specs = list(specs) if specs is not None else None
         self._pw = None
         self._context = None
         self._page = None
@@ -40,7 +41,20 @@ class PlaywrightController:
             raise BrowserUnavailable("Playwright is not installed.") from exc
         self._pw = sync_playwright().start()
         errors: list[str] = []
-        for channel in ("chrome", "msedge", None):
+        if self._specs is None:
+            try:
+                from browser.browser_detect import automation_specs
+
+                self._specs = automation_specs()
+            except Exception:
+                log.debug("Browser detection failed; using the default order", exc_info=True)
+                self._specs = [
+                    {"label": "Google Chrome", "channel": "chrome"},
+                    {"label": "Microsoft Edge", "channel": "msedge"},
+                    {"label": "bundled Chromium"},
+                ]
+        for spec in self._specs:
+            label = str(spec.get("label") or spec.get("channel") or "browser")
             try:
                 kwargs: dict = {
                     "headless": False,
@@ -48,16 +62,19 @@ class PlaywrightController:
                     "locale": "en-US",
                     "args": ["--start-maximized"],
                 }
-                if channel:
-                    kwargs["channel"] = channel
+                if spec.get("channel"):
+                    kwargs["channel"] = spec["channel"]
+                if spec.get("executable_path"):
+                    kwargs["executable_path"] = spec["executable_path"]
                 if self._profile_dir is not None:
                     self._profile_dir.mkdir(parents=True, exist_ok=True)
                     kwargs["user_data_dir"] = str(self._profile_dir)
                 self._context = self._pw.chromium.launch_persistent_context(**kwargs)
+                log.info("Auren browser started: %s", label)
                 break
             except Exception as exc:
                 first_line = (str(exc).splitlines() or [""])[0][:160]
-                errors.append(f"{channel or 'bundled chromium'}: {first_line}")
+                errors.append(f"{label}: {first_line}")
         if self._context is None:
             try:
                 self._pw.stop()
@@ -65,7 +82,7 @@ class PlaywrightController:
                 pass
             self._pw = None
             raise BrowserUnavailable(
-                "Could not start Chrome, Edge or bundled Chromium. " + " | ".join(errors)
+                "Could not start a browser. " + " | ".join(errors)
             )
         pages = self._context.pages
         self._page = pages[0] if pages else self._context.new_page()

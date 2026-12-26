@@ -6,6 +6,15 @@ Auren uses semantic versions.
 
 ## [Unreleased]
 
+### Added
+- Auren detects the Windows default browser and installed Chromium-based browsers.
+  Browser actions use the default browser when it can be automated, then another
+  installed Chromium browser (before Chrome and Edge), then bundled Chromium.
+  `AUREN_BROWSER_EXE` forces a browser path. `open_app` accepts target "Default browser".
+
+### Changed
+- Prompts tell the AI not to open Chrome, Edge or Firefox by name unless the user names that browser.
+
 ## [v1.1.0] - 2026-12-26
 
 ### Added

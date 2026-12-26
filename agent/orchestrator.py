@@ -427,7 +427,7 @@ class Orchestrator:
             return ""
         if action.type in cls._BROWSER_ACTIONS:
             return (
-                "The user asked for Firefox. The browser_* actions and open_url open Auren's own Chrome window. "
+                "The user asked for Firefox. The browser_* actions and open_url open Auren's own browser window, not Firefox. "
                 "Use open_app with target 'Firefox' and params {\"url\": \"<https://...>\"} to open a page in a new tab of Firefox, "
                 "then type_text, press_keys or ui_click inside Firefox."
             )
