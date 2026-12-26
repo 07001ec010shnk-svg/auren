@@ -403,3 +403,9 @@ Notes:
 | UI Automation test skipped | Run the tests in a normal interactive desktop session, not a service session |
 | App window is blank after update | Delete `%LOCALAPPDATA%\Auren\auren.db` to reset settings and history, then start again |
 | `Gemini did not return a response after retries` | Gemini is busy (503). Add an OpenRouter or Cloudflare key to `api_keys.env` and set `OPENROUTER_ENABLED=1` / `CLOUDFLARE_ENABLED=1`. `--check` shows if a fallback works |
+
+---
+
+## License
+
+MIT License. See [LICENSE](LICENSE).
