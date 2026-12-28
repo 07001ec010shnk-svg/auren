@@ -46,6 +46,15 @@ Every action is checked on your computer before it runs. Auren never makes payme
   Pause / Stop buttons. It never takes focus from the target app and skips private windows.
 - **Voice** — press **Speak task** for one phrase with Windows speech recognition (fills the task box),
   and optionally read the final answer aloud with Windows speech. No cloud voice service is used.
+- **First-start setup** — when no Gemini key is configured, Auren shows a short four-page setup
+  dialog: welcome, what is sent to Gemini, paste and save the key, and try one example task.
+- **Plan only mode** — a checkbox on Home makes Auren show the plan and run no actions.
+- **No-AI quick commands** — exact phrases such as `open notepad`, `open calculator`,
+  `scroll down`, `scroll up`, `press enter`, `mute` and `volume up` run locally with no Gemini
+  call and no API key. They still pass the safety gate.
+- **Tray icon and global hotkeys** — a tray icon gives Show, Speak task, Pause, Stop task,
+  Emergency stop and Quit. `Ctrl + Alt + Space` shows Auren and focuses the task box;
+  `Ctrl + Alt + V` starts voice input from any app.
 - **Teach mode** — record the task once with your real mouse and keyboard (clicks, typed text, key
   shortcuts) into a saved playbook, then run it later. Every playbook run needs your approval and
   the approval card lists every recorded step.
@@ -192,8 +201,16 @@ The window has six pages. The top bar always shows the state, plus **Pause**, **
 An approval card shows the exact action, recipient, destination and content. The approval:
 - is valid only for that exact action and task,
 - expires after the time limit (default 180 seconds, `APPROVAL_TTL_SECONDS`),
+- shows a live countdown (seconds left) and hides the card when it expires,
+- also appears in the live view panel with Approve and Deny buttons, and in the top bar,
 - can be used once,
 - is cancelled when you stop the task or press the emergency stop.
+
+### Global hotkeys
+
+- `Ctrl + Alt + Space` — show Auren and put the cursor in the task box.
+- `Ctrl + Alt + V` — start voice input from any app.
+- `Ctrl + Alt + Shift + S` — emergency stop.
 
 ### Emergency stop
 
