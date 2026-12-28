@@ -18,6 +18,7 @@ WRITABLE_KEYS = {
     "speed_mode",         # fast, balanced or careful
     "takeover_pause",     # pause when the user moves the mouse or types
     "voice_replies",      # read the final answer aloud
+    "plan_only",          # show the plan and execute nothing
 }
 
 DEFAULTS: dict[str, Any] = {
@@ -27,6 +28,7 @@ DEFAULTS: dict[str, Any] = {
     "speed_mode": "balanced",
     "takeover_pause": True,
     "voice_replies": False,
+    "plan_only": False,
 }
 SPEED_MODES = ("fast", "balanced", "careful")
 
@@ -70,7 +72,7 @@ class SettingsManager:
 
         if key not in WRITABLE_KEYS or key.startswith(_FORBIDDEN_PREFIXES):
             return False
-        if key in ("confirm_yellow", "takeover_pause", "voice_replies"):
+        if key in ("confirm_yellow", "takeover_pause", "voice_replies", "plan_only"):
             value = bool(value)
         elif key == "retention_days":
             try:

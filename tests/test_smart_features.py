@@ -180,6 +180,21 @@ def test_repeated_screenshot_actions_are_blocked(env, monkeypatch):
     assert "progress" in event_kinds(events)
 
 
+def test_plan_only_mode_returns_the_plan_without_running_actions(env):
+    env.settings.set("plan_only", True)
+    planner = FakePlanner([action("press_keys", keys="enter")])
+    engine = RecordingEngine()
+    orch = make_orchestrator(env, planner=planner, engine=engine)
+
+    result = orch.run_task("Open Notepad and type hi")
+
+    assert result["status"] == "completed"
+    assert "Plan only" in result["summary"]
+    assert "First milestone" in result["summary"]
+    assert engine.calls == []
+    assert planner.next_action_calls == 0
+
+
 def test_speed_mode_setting_changes_pacing(env):
     config = SimpleNamespace(**vars(env.config))
     config.speed_mode = "balanced"

@@ -339,6 +339,9 @@ class MainWindow(QMainWindow):
         self.send_btn.setObjectName("primary")
         row.addWidget(self.send_btn)
         input_layout.addLayout(row)
+        self.plan_only_check = QCheckBox("Plan only — show the plan and click nothing")
+        self.plan_only_check.setToolTip("Auren makes the plan, shows it, and runs no actions. Turn it off to let Auren work.")
+        input_layout.addWidget(self.plan_only_check)
         layout.addWidget(input_card)
 
         examples_card, examples_layout = make_card()
@@ -951,6 +954,7 @@ class MainWindow(QMainWindow):
         self.speed_combo.currentTextChanged.connect(self._save_speed)
         self.takeover_check.stateChanged.connect(self._toggle_takeover)
         self.voice_check.stateChanged.connect(self._toggle_voice_replies)
+        self.plan_only_check.stateChanged.connect(self._toggle_plan_only)
         self.save_key_btn.clicked.connect(self._save_key)
         self.clear_key_btn.clicked.connect(self._clear_key)
         self.test_gemini_btn.clicked.connect(self._test_gemini)
@@ -1061,6 +1065,9 @@ class MainWindow(QMainWindow):
             elif self._last_status not in ("completed", "failed", "stopped", "blocked"):
                 self._status_pill("ready", "")
                 self.home_task_label.setText("No task is running.")
+        self.plan_only_check.blockSignals(True)
+        self.plan_only_check.setChecked(bool(self.services.settings.get_bool("plan_only", False)))
+        self.plan_only_check.blockSignals(False)
         has_key = bool(self.services.config.gemini_api_key)
         self.send_btn.setEnabled(not self._busy and has_key)
         self.assistant_send_btn.setEnabled(not self._busy and has_key)
@@ -2059,6 +2066,15 @@ class MainWindow(QMainWindow):
         show_toast(
             self,
             "Auren pauses while you use the mouse or keyboard." if enabled else "Takeover pause is off.",
+            "info",
+        )
+
+    def _toggle_plan_only(self, state: int) -> None:
+        enabled = bool(state)
+        self.services.settings.set("plan_only", enabled)
+        show_toast(
+            self,
+            "Plan only: Auren will show the plan and run nothing." if enabled else "Plan only is off. Auren will run the next task.",
             "info",
         )
 

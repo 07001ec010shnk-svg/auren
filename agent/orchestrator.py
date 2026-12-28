@@ -836,6 +836,14 @@ class Orchestrator:
     # ---- pacing, takeover and loop guard ----------------------------------
     _SPEED_PAUSES = {"fast": 0.0, "balanced": 0.2, "careful": 0.7}
 
+    def _plan_only(self) -> bool:
+        if self.settings is None:
+            return False
+        try:
+            return bool(self.settings.get_bool("plan_only", False))
+        except Exception:
+            return False
+
     def _speed_key(self) -> str:
         mode = ""
         if self.settings is not None:
@@ -964,6 +972,10 @@ class Orchestrator:
         ctx.plan = plan
         self.state.set_plan(ctx.task_id, ctx.goal, len(plan.steps))
         self._emit("plan", task_id=ctx.task_id, plan=plan.model_dump())
+
+        if self._plan_only():
+            lines = "\n".join(f"{step.id}. {step.description}" for step in plan.steps) or "(no steps)"
+            return self._finish(ctx, TaskStatus.COMPLETED, f"Plan only. Nothing was run.\n{lines}")
 
         # 3. Dynamic execution loop.
         note = ""

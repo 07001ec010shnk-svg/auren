@@ -7,6 +7,7 @@ Auren uses semantic versions.
 ## [Unreleased]
 
 ### Added
+- Plan only mode: a checkbox on Home makes Auren show the plan and run no actions.
 - The approval card shows a live countdown (seconds left) and hides itself when the approval expires.
 - The live view panel shows a pending approval with Approve and Deny buttons, and the top bar
   shows the approval title and seconds left.

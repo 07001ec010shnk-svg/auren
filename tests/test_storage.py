@@ -113,6 +113,7 @@ def test_settings_defaults_and_persistence(tmp_path):
         "speed_mode",
         "takeover_pause",
         "voice_replies",
+        "plan_only",
     }
     db.close()
 
