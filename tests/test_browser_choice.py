@@ -98,6 +98,47 @@ class _Model:
         return {"type": "object"}
 
 
+def test_non_chromium_default_browser_opens_pages_without_starting_chrome():
+    from browser.browser_manager import BrowserManager
+    from browser.playwright_controller import BrowserError
+
+    opened: list[str] = []
+
+    class FakeCrawler:
+        def __init__(self):
+            self.urls: list[str] = []
+
+        def crawl_page(self, url, max_chars=7000):
+            self.urls.append(url)
+            return {"url": url, "title": "Example", "text": "Duck result text"}
+
+    crawler = FakeCrawler()
+    manager = BrowserManager(
+        fallback_open=opened.append,
+        crawler=crawler,
+        default_browser_info=BrowserInfo("Mozilla Firefox", r"C:\F\firefox.exe", "firefox", True),
+    )
+    try:
+        result = manager.open_url("https://example.com/page")
+        assert result["fallback"] is True
+        assert result["success"] is True
+        assert opened == ["https://example.com/page"]
+        assert "Mozilla Firefox" in result["message"]
+
+        searched = manager.search("auren test")
+        assert searched["fallback"] is True
+        assert "Duck result text" in searched["text"]
+        assert "duckduckgo.com" in opened[-1]
+
+        read = manager.read()
+        assert read["text"] == "Duck result text"
+
+        with pytest.raises(BrowserError):
+            manager.click(text="Next")
+    finally:
+        manager.close()
+
+
 def test_prompts_use_default_browser_unless_user_names_one():
     from ai.prompt_manager import PromptManager
 

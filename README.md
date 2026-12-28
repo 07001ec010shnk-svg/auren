@@ -22,7 +22,7 @@ Every action is checked on your computer before it runs. Auren never makes payme
   - Windows UI Automation through comtypes (no pywinauto): find controls, click, set text, read text.
   - Files and documents: search, read/write text, Word (.docx), Excel (.xlsx), PDF (text), folders, move, rename, delete files and folders (a folder delete removes all its contents after one approval).
   - Code workspace: search a project folder (`search_code`), read code files with line numbers (`read_code_file`), write or change a file after you approve the diff (`write_code_file`), and run one exact command such as a test or build (`run_command`, always RED and needs approval; system, disk and elevation commands are blocked locally).
-  - Browser automation with Playwright (Chrome, Edge or bundled Chromium) with a safe fallback to your default browser.
+  - Web pages open in your Windows default browser. When it is Chromium-based, Playwright automates that window; when it is Firefox or another browser, Auren reads public page text with Crawl4AI instead of opening Chrome.
   - Read-only web scraping with Crawl4AI: read one public page or a few pages of a public site as clean Markdown (`crawl_page`, `crawl_site`). Hard limits: 10 pages and depth 2 per run. It respects `robots.txt`, and it uses no cookies, logins, proxies, stealth or CAPTCHA handling.
 - **Safety engine**
   - Permanent payment blocker (no switch, no approval, no AI override).
@@ -265,7 +265,7 @@ computer/                  Window manager, privacy, screen capture, keyboard, mo
                            UI Automation (comtypes), application detector, documents, voice, teach recorder,
                            user activity monitor
 browser/                   Playwright controller, thread-safe browser manager, page inspector
-integrations/              WhatsApp (web), Email (Gmail web), Wispr Flow detection
+integrations/              WhatsApp (Desktop app first, web fallback), Email (Gmail web), Wispr Flow detection
 tests/                     pytest suite and helpers (including a real Qt window for UI Automation tests)
 scripts/                   setup.ps1, run.ps1, build.ps1
 ```
@@ -389,16 +389,22 @@ Notes:
 - **Some apps expose few accessible controls.** Electron apps, games and custom-drawn apps may
   need coordinate clicks, which depend on the visible window layout. Auren stops after repeated
   failures instead of guessing.
-- **WhatsApp and Gmail use the web versions** through Auren's browser profile. You must be logged
-  in there the first time. If Playwright cannot start a browser, Auren falls back to opening your
-  default browser and cannot read the page or send messages.
-- **WhatsApp by phone number needs the country code** (for example `918179870723`). Auren opens
-  `web.whatsapp.com/send?phone=<number>` in its Chrome/Edge window. A number without a country code
-  is reported as invalid by WhatsApp and nothing is sent.
-- **Auren automates its own Chrome/Edge browser window, not Firefox.** If you ask for Firefox, Auren
-  opens Firefox with `open_app` and works inside it with keyboard, UI and screenshot actions. It
-  refuses `browser_*` and `open_url` for that task, because those open Auren's Chrome window.
-  WhatsApp Web sending always uses the Auren browser.
+- **WhatsApp uses the local WhatsApp Desktop app first.** Auren starts the app if it is not open,
+  waits until the chats finish loading, then searches the contact and sends after approval. WhatsApp
+  Web in Auren's browser profile is only used when the desktop app is not installed. The sent bubble
+  in the desktop app cannot be confirmed automatically, so Auren tells you to check the chat.
+- **Gmail uses the web version** through Auren's browser profile. You must be logged in there the
+  first time. If Playwright cannot start a browser, Auren falls back to opening your default browser
+  and cannot send the email.
+- **WhatsApp by phone number needs the country code** (for example `918179870723`). The desktop
+  app searches the number in its chat search. In the web fallback, Auren opens
+  `web.whatsapp.com/send?phone=<number>`. A number without a country code is reported as invalid by
+  WhatsApp and nothing is sent.
+- **When the default browser is not Chromium-based (for example Firefox), Auren does not open
+  Chrome instead.** `open_url`, `browser_search` and `browser_read` open the page in your default
+  browser and read public page text with Crawl4AI. `browser_click` and `browser_fill` need a
+  Chromium window; for clicks or forms Auren uses `open_app` on the named browser with GUI actions.
+  If you ask for a named browser, Auren opens that browser with `open_app` and works inside it.
 - **Task notes save AI load.** After each finished task, Auren saves the steps and issues to
   `task_memory.json`. For a similar task later, the AI reads these notes and follows what worked
   before. You can read `task_memory.md` to see the same notes as a list.

@@ -384,3 +384,105 @@ def test_controller_whatsapp_send_phone_rejects_bad_number():
     result = controller.whatsapp_send_phone("12", "hi")
     assert result["ok"] is False
     assert "country code" in result["error"].lower()
+
+
+# ---------------------------------------------------------------------------
+# WhatsApp Desktop preference and loading wait
+# ---------------------------------------------------------------------------
+class _DesktopInput:
+    def __init__(self):
+        self.keys: list[str] = []
+        self.typed: list[str] = []
+
+    def _check_emergency(self):
+        pass
+
+    def press_keys(self, keys, expected_hwnd=None):
+        self.keys.append(keys)
+
+    def type_text(self, text, expected_hwnd=None):
+        self.typed.append(text)
+
+
+class _DesktopUI:
+    def __init__(self, texts):
+        self.texts = list(texts)
+        self.calls: list[tuple] = []
+
+    def read_window_text(self, hwnd, limit=0):
+        self.calls.append(("read",))
+        if len(self.texts) > 1:
+            return self.texts.pop(0)
+        return self.texts[0]
+
+    def set_text(self, hwnd, text, name=None, control_type=None):
+        self.calls.append(("set_text", text))
+        return "Entered text."
+
+
+class _DesktopApps:
+    def __init__(self):
+        self.launched: list[str] = []
+
+    def is_installed(self, name):
+        return True
+
+    def launch(self, name):
+        self.launched.append(name)
+
+
+def _desktop_window():
+    from computer.window_manager import WindowInfo
+
+    return WindowInfo(
+        hwnd=77, title="WhatsApp", class_name="WinUIDesktopWin32WindowClass", pid=5,
+        process_name="WhatsApp.Root.exe", left=0, top=0, right=1200, bottom=800,
+    )
+
+
+def test_whatsapp_prefers_desktop_app_and_waits_for_loading(monkeypatch):
+    import integrations.whatsapp as wa
+    from computer import window_manager as wm
+
+    window = _desktop_window()
+    ui = _DesktopUI(["Loading your chats [40%]", "WhatsApp Search or start a new chat"])
+    ic = _DesktopInput()
+    browser = FakeMessagingBrowser(["Mom"])
+    monkeypatch.setattr(wm, "enumerate_windows", lambda: [window])
+    monkeypatch.setattr(wm, "focus_window", lambda hwnd, wait_seconds=2.0: True)
+    monkeypatch.setattr(wa.time, "sleep", lambda seconds: None)
+    integration = wa.WhatsAppIntegration(browser, ic, ui=ui)
+    result = integration.send("Mom", "hi")
+    assert result["ok"] is True
+    assert result["mode"] == "desktop"
+    assert browser.calls == []
+    # It read the window until loading finished, then typed in the search box.
+    assert ui.calls.count(("read",)) == 2
+    assert ("set_text", "Mom") in ui.calls
+    assert "hi" in ic.typed
+    assert "enter" in ic.keys
+
+
+def test_whatsapp_starts_installed_desktop_app_when_not_open(monkeypatch):
+    import integrations.whatsapp as wa
+    from computer import window_manager as wm
+
+    window = _desktop_window()
+    ui = _DesktopUI(["WhatsApp ready"])
+    ic = _DesktopInput()
+    apps = _DesktopApps()
+    calls = {"windows": 0}
+
+    def windows():
+        calls["windows"] += 1
+        return [] if calls["windows"] == 1 else [window]
+
+    monkeypatch.setattr(wm, "enumerate_windows", windows)
+    monkeypatch.setattr(wm, "find_windows", lambda *a, **k: [])
+    monkeypatch.setattr(wm, "focus_window", lambda hwnd, wait_seconds=2.0: True)
+    monkeypatch.setattr(wa.time, "sleep", lambda seconds: None)
+    integration = wa.WhatsAppIntegration(None, ic, apps=apps, ui=ui)
+    result = integration.send("Mom", "hi")
+    assert result["ok"] is True
+    assert result["mode"] == "desktop"
+    assert apps.launched == ["WhatsApp"]

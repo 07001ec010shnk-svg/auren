@@ -116,11 +116,24 @@ class PlaywrightController:
             raise BrowserError("Only http:// and https:// addresses can be opened in the browser.")
         return url
 
+    @staticmethod
+    def _wait_for_page_ready(page, load_timeout: int = 8000, idle_timeout: int = 2500) -> None:
+        """Wait for the page to finish loading. Best effort, never fails."""
+        for state, timeout in (("load", load_timeout), ("networkidle", idle_timeout)):
+            try:
+                page.wait_for_load_state(state, timeout=timeout)
+            except Exception:
+                pass
+        try:
+            page.wait_for_timeout(400)
+        except Exception:
+            pass
+
     def goto(self, url: str) -> dict:
         url = self._validate_url(url)
         page = self.page
         page.goto(url, wait_until="domcontentloaded", timeout=45000)
-        page.wait_for_timeout(600)
+        self._wait_for_page_ready(page)
         return {"url": page.url, "title": page.title()}
 
     def search(self, query: str) -> dict:
@@ -134,7 +147,8 @@ class PlaywrightController:
             page.wait_for_selector("#search, #rso, main", timeout=8000)
         except Exception:
             pass
-        page.wait_for_timeout(700)
+        self._wait_for_page_ready(page)
+        page.wait_for_timeout(400)
         text = ""
         try:
             text = page.inner_text("body")

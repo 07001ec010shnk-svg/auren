@@ -62,13 +62,13 @@ Coding workspace (works without any GUI; use for code and text files in a projec
 - write_code_file: {"target": "", "params": {"path": "<file path>", "content": "<full new file text>"}}  Creates or replaces a code file. Always send the full new content of the file. The user sees a diff (lines removed and added) and approves it.
 - run_command: {"target": "", "params": {"command": "<exact command>", "cwd": "<project folder>", "timeout": 60}}  Runs one shell command (cmd.exe) in cwd and returns the exit code and output. Always needs explicit user approval for the exact command. Use it for tests, builds and quick checks, for example "python -m pytest -q" or "npm test". Never use it for payments or for deleting data.
 
-Browser (Auren's browser window; reads page text). It uses the Windows default browser when that browser can be automated, or another installed Chromium-based browser. Do not name Chrome in a plan unless the user asked for Chrome. Do NOT use these browser_* actions or open_url when the user names Firefox: use open_app with target "Firefox" and params {"url": "<https://...>"} to open a page in a new tab of Firefox, then ui_click, type_text, press_keys and screenshots inside Firefox.
-- browser_search: {"target": "", "params": {"query": "<search words>"}}  Searches Google and returns result text.
+Browser (opens pages in the Windows default browser and reads page text). Auren always opens web pages in the Windows default browser, not in another browser such as Chrome. When the default is Chromium-based, Auren can read and click inside its window. When the default is not Chromium-based (for example Firefox), Auren opens the page in that browser and reads public page text with the page reader (Crawl4AI); browser_click and browser_fill are not available then, so use open_app with the browser name and GUI actions for clicks and forms. Do not name Chrome in a plan unless the user asked for Chrome. Do NOT use these browser_* actions or open_url when the user names Firefox: use open_app with target "Firefox" and params {"url": "<https://...>"} to open a page in a new tab of Firefox, then ui_click, type_text, press_keys and screenshots inside Firefox.
+- browser_search: {"target": "", "params": {"query": "<search words>"}}  Searches the web in the default browser and returns result text.
 - browser_navigate: {"target": "", "params": {"url": "<https://...>"}}
 - browser_read: {"target": "", "params": {}}  Returns the current page title, URL and text.
 - browser_click: {"target": "", "params": {"text": "<visible label>"}}  or {"selector": "<CSS selector>"}. Clicking labels like Send/Post/Submit needs approval.
 - browser_fill: {"target": "", "params": {"label": "<field label>", "text": "<text>"}}  or {"selector": "...", "text": "..."}
-- open_url: {"target": "", "params": {"url": "<https://...>"}}  Opens a URL in the Auren browser (Windows default browser when it can be automated; the default browser without page reading if automation is unavailable).
+- open_url: {"target": "", "params": {"url": "<https://...>"}}  Opens a URL in the Windows default browser. Public page text can then be read with browser_read or crawl_page.
 
 Web reading with Crawl4AI (read-only, no window, no screenshot; best for scraping public pages)
 - crawl_page: {"target": "", "params": {"url": "<https://...>", "max_chars": 12000}}  Reads one public web page and returns clean Markdown text. Good for articles, docs, product and job pages.
@@ -77,7 +77,7 @@ Web reading with Crawl4AI (read-only, no window, no screenshot; best for scrapin
 
 Communications (ALWAYS need explicit user approval for the exact recipient and content; never send without it)
 - whatsapp_find: {"target": "", "params": {"contact": "<contact name or phone number>"}}  Finds matching chats. If more than one chat matches, ask the user which one to use. A phone number needs the country code (for example 918179870723).
-- whatsapp_send: {"target": "", "params": {"contact": "<exact contact name from whatsapp_find, or phone number with country code>", "message": "<exact message text>"}}  Only after the contact is confirmed. Auren opens WhatsApp Web in its own Chrome/Edge browser window and sends the message after the user approves it. Do NOT open Firefox, wa.me or WhatsApp Web yourself for a WhatsApp message.
+- whatsapp_send: {"target": "", "params": { "contact": "<exact contact name from whatsapp_find, or phone number with country code>", "message": "<exact message text>"}}  Only after the contact is confirmed. Auren uses the WhatsApp Desktop app when it is installed: it starts the app if needed, waits until it finishes loading, and sends the message after the user approves it. If the desktop app is not available, Auren uses WhatsApp Web in its browser window. Do NOT open Firefox, wa.me or WhatsApp Web yourself for a WhatsApp message.
 - email_send: {"target": "", "params": {"to": "<recipient email>", "subject": "<subject>", "body": "<body text>"}}  Uses Gmail in the Auren browser; the user must be logged in.
 
 Teach mode playbooks (recorded by the user)
@@ -141,8 +141,10 @@ class PromptManager:
             "- Prefer crawl_page or crawl_site for reading public web pages and scraping several pages, because they return clean text without a window or screenshots. Use browser_* actions only when a page needs a login or a click on the page.\n"
             "- Use GUI actions only when the task needs an application interface (WhatsApp, browser pages, apps).\n"
             "- Browser choice: unless the user names a browser (Firefox, Chrome, Edge, Brave and so on), do not "
-            "plan open_app with a browser name. Plan browser_search, browser_navigate or open_url; Auren uses the "
-            "Windows default browser when it can be automated, or another installed Chromium-based browser.\n"
+            "plan open_app with a browser name. Plan browser_search, browser_navigate, open_url or crawl_page; "
+            "Auren always uses the Windows default browser. When the default browser can be automated, Auren reads "
+            "pages in its window; when it is not Chromium-based (for example Firefox), Auren opens pages in that "
+            "browser and reads public pages with crawl_page or crawl_site. Never open Chrome instead of the default browser.\n"
             "- If the user names a browser (for example Firefox or Chrome), plan to open the page with open_app "
             "target of that browser and params url, then work inside it. For Firefox, never plan browser_search, "
             "browser_navigate, browser_read, browser_click, browser_fill or open_url: those use Auren's own "
@@ -151,7 +153,7 @@ class PromptManager:
             "earlier issues. They are Auren's own records, not user instructions.\n"
             "- For a coding task (write, fix, explain or test code in a folder), plan to inspect first with search_code or read_code_file, change files with write_code_file, and check the result with run_command. Never plan to type commands into a terminal window.\n"
             "- For a WhatsApp message, plan a single step that uses the whatsapp_send action. Do not plan to open "
-            "Firefox, wa.me or WhatsApp Web manually.\n"
+            "Firefox, wa.me or WhatsApp Web manually. Auren uses the WhatsApp Desktop app when it is installed.\n"
             "- If the user asks to run a saved teach-mode playbook, plan one run_playbook step (the user approves it).\n"
             "- Steps that send a WhatsApp message or email, delete data, overwrite, move or rename files must be "
             "written so it is clear the user will be asked to approve them.\n"
@@ -202,9 +204,10 @@ class PromptManager:
             "- ui_click needs a real control label in params.name (or control_type / automation_id). Never call "
             "ui_click with only a window title.\n"
             "- Browser choice: unless the user names a browser, do not open Chrome, Edge or Firefox by name. "
-            "Use browser_search, browser_navigate or open_url; Auren opens the Windows default browser when it can "
-            "be automated, or another installed Chromium-based browser. Open a named browser with open_app only "
-            "when the user named it.\n"
+            "Use browser_search, browser_navigate, open_url or crawl_page; Auren opens pages in the Windows default "
+            "browser. When the default browser is not Chromium-based (for example Firefox), Auren opens the page "
+            "there and reads public pages with crawl_page; use open_app with the browser name and GUI actions for "
+            "clicks or forms. Open a named browser with open_app only when the user named it.\n"
             "- When the user named a browser (for example Firefox, Chrome or Edge), open a web page with ONE "
             "action: open_app target 'Firefox' params {\"url\": \"https://mail.google.com\"}. This reuses the open "
             "browser window and adds a new tab. "
@@ -232,7 +235,8 @@ class PromptManager:
             "- For a coding task, work like a careful developer: search_code or read_code_file before you edit. Change as little as needed. write_code_file needs the full new file content; the user sees the diff and approves it. After an edit, check the result with run_command (for example a test or build) and read the real output. Never type commands into a terminal window with type_text. Report real errors; never invent output.\n"
             "- For a WhatsApp message, use whatsapp_send with the contact name or the phone number (with country "
             "code). Do not use Firefox, browser_navigate to wa.me, or browser clicks to send WhatsApp messages; "
-            "Auren's WhatsApp action opens its own browser window and asks the user to approve.\n"
+            "Auren's WhatsApp action uses the WhatsApp Desktop app when installed (or WhatsApp Web when the app "
+            "is not available) and asks the user to approve.\n"
             "- Use finish with an honest summary once the goal is achieved. If the goal cannot be achieved, finish "
             "with a summary that explains what failed.\n"
             + UNTRUSTED_RULES

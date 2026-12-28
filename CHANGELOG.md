@@ -23,6 +23,14 @@ Auren uses semantic versions.
 ### Changed
 - Approval cards no longer show the fixed "Expires in about 180s" text.
 
+### Fixed
+- Web pages open in the Windows default browser instead of Chrome when the default browser is not
+  Chromium-based (for example Firefox). Public page text and search results are read with Crawl4AI.
+- WhatsApp messages use the local WhatsApp Desktop app first, including Microsoft Store installs.
+  Auren starts the app if needed, waits until the chats finish loading, then searches and sends.
+  WhatsApp Web is only a fallback when the desktop app is not available.
+- Auren waits for pages and new app windows to finish loading before the next action.
+
 ## [v1.1.1] - 2026-12-26
 
 ### Added

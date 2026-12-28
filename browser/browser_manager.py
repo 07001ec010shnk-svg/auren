@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import logging
+import os
 import queue
 import threading
+import time
 import webbrowser
 from pathlib import Path
 from typing import Any, Callable
@@ -20,16 +22,51 @@ class BrowserManager:
         profile_dir: str | Path | None = None,
         controller_factory: Callable[[], Any] | None = None,
         fallback_open: Callable[[str], Any] | None = None,
+        crawler: Any = None,
+        default_browser_info: Any = None,
     ) -> None:
         self._profile_dir = Path(profile_dir) if profile_dir else None
         self._factory = controller_factory or (lambda: PlaywrightController(self._profile_dir))
         self._custom_factory = controller_factory is not None
         self._fallback_open = fallback_open or webbrowser.open
+        self._crawler = crawler
+        self._default_browser_info = default_browser_info
+        self._default_browser_checked = default_browser_info is not None
+        self._last_url = ""
         self._queue: queue.Queue = queue.Queue()
         self._thread: threading.Thread | None = None
         self._controller: Any = None
         self._init_error: str | None = None
         self._lock = threading.Lock()
+
+    # ---- default browser --------------------------------------------------
+    def _default_browser(self) -> Any:
+        if not self._default_browser_checked:
+            self._default_browser_checked = True
+            try:
+                from browser.browser_detect import default_browser
+
+                self._default_browser_info = default_browser()
+            except Exception:
+                self._default_browser_info = None
+        return self._default_browser_info
+
+    def _uses_external_default(self) -> bool:
+        """True when the Windows default browser cannot run in Chromium mode.
+
+        A non-Chromium default (for example Firefox) is then used by Windows
+        itself. Auren does not start another browser such as Chrome instead.
+        """
+        if self._custom_factory:
+            return False
+        if os.environ.get("AUREN_BROWSER_EXE", "").strip():
+            return False
+        info = self._default_browser()
+        return bool(info is not None and getattr(info, "family", "") != "chromium")
+
+    def _default_name(self) -> str:
+        info = self._default_browser()
+        return str(getattr(info, "name", "") or "default browser")
 
     # ---- worker -----------------------------------------------------------
     def playwright_installed(self) -> bool:
@@ -113,12 +150,39 @@ class BrowserManager:
         self._controller = None
 
     # ---- high level actions ----------------------------------------------
+    def _crawl_text(self, url: str) -> dict:
+        if self._crawler is None:
+            return {"ok": False, "url": url, "title": "", "text": ""}
+        try:
+            data = self._crawler.crawl_page(url, max_chars=7000)
+            return {
+                "ok": True,
+                "url": str(data.get("url") or url),
+                "title": str(data.get("title") or ""),
+                "text": str(data.get("text") or ""),
+            }
+        except Exception as exc:
+            log.info("Could not read %s with Crawl4AI: %s", url, exc)
+            return {"ok": False, "url": url, "title": "", "text": ""}
+
     def open_url(self, url: str) -> dict:
         url = (url or "").strip()
         if not url.lower().startswith(("http://", "https://")):
             raise BrowserError("Only http:// and https:// addresses can be opened.")
+        if self._uses_external_default():
+            self._last_url = url
+            self._fallback_open(url)
+            time.sleep(1.5)
+            return {
+                "success": True,
+                "message": f"Opened {url} in the default browser ({self._default_name()}).",
+                "url": url,
+                "title": "",
+                "fallback": True,
+            }
         try:
             info = self.call("goto", url, timeout=60)
+            self._last_url = str(info.get("url", url))
             return {
                 "success": True,
                 "message": f"Opened {url} in the Auren browser window.",
@@ -140,6 +204,23 @@ class BrowserManager:
         query = (query or "").strip()
         if not query:
             raise BrowserError("The search query is empty.")
+        if self._uses_external_default():
+            url = "https://html.duckduckgo.com/html/?q=" + quote_plus(query)
+            self._last_url = url
+            self._fallback_open(url)
+            time.sleep(1.5)
+            page = self._crawl_text(url)
+            message = f"Searched the web for '{query}' in the default browser ({self._default_name()})."
+            if not page["text"]:
+                message += " The result text could not be read; open a result with crawl_page."
+            return {
+                "success": True,
+                "message": message,
+                "text": page["text"],
+                "url": page["url"],
+                "title": page["title"],
+                "fallback": True,
+            }
         try:
             info = self.call("search", query, timeout=90)
             return {
@@ -169,14 +250,40 @@ class BrowserManager:
         return self.open_url(url)
 
     def read(self) -> dict:
+        if self._uses_external_default():
+            if not self._last_url:
+                raise BrowserError("No page is open in the default browser yet. Use open_url or crawl_page first.")
+            page = self._crawl_text(self._last_url)
+            if not page["ok"]:
+                raise BrowserError(
+                    f"Could not read {self._last_url} with the page reader. The default browser "
+                    f"({self._default_name()}) cannot be automated for page text."
+                )
+            return {
+                "success": True,
+                "message": "Read the current page with the page reader.",
+                "url": page["url"],
+                "title": page["title"],
+                "text": page["text"],
+            }
         info = self.call("read", timeout=30)
         return {"success": True, "message": "Read the current browser page.", **info}
 
+    def _require_chromium(self, action: str) -> None:
+        if self._uses_external_default():
+            raise BrowserError(
+                f"{action} needs Auren's Chromium browser window, but the default browser is "
+                f"{self._default_name()}. Use open_app with target '{self._default_name()}' and "
+                "GUI actions, or crawl_page for page text."
+            )
+
     def click(self, text: str | None = None, selector: str | None = None) -> dict:
+        self._require_chromium("browser_click")
         info = self.call("click", text=text, selector=selector, timeout=30)
         return {"success": True, "message": f"Clicked '{text or selector}' on the page.", **info}
 
     def fill(self, text: str, selector: str | None = None, label: str | None = None) -> dict:
+        self._require_chromium("browser_fill")
         info = self.call("fill", text=text, selector=selector, label=label, timeout=30)
         return {"success": True, **info}
 

@@ -58,6 +58,8 @@ APP_ALIASES: dict[str, dict] = {
             r"%PROGRAMFILES%\WindowsApps\*WhatsApp*\WhatsApp.exe",
         ],
         "title_hint": "WhatsApp",
+        "store": True,
+        "processes": ["whatsapp.exe", "whatsapp.root.exe", "whatsapp beta.exe"],
     },
     "freebuff": {
         "exe": "Freebuff.exe",
@@ -128,6 +130,43 @@ _DEFAULT_BROWSER_NAMES = {"default browser", "default", "system browser", "my br
 
 class AppNotFoundError(RuntimeError):
     pass
+
+
+_STORE_APP_IDS: dict[str, str] = {}
+
+
+def _store_app_id(display_name: str) -> str:
+    """Return the AppUserModelId of a Microsoft Store app, or ''."""
+    key = (display_name or "").strip().lower()
+    if not key:
+        return ""
+    if key in _STORE_APP_IDS:
+        return _STORE_APP_IDS[key]
+    app_id = ""
+    if os.name == "nt":
+        script = (
+            "$n = $env:AUREN_STORE_APP_NAME; "
+            "Get-StartApps | Where-Object { $_.Name -eq $n } | "
+            "Select-Object -First 1 -ExpandProperty AppID"
+        )
+        try:
+            env = dict(os.environ, AUREN_STORE_APP_NAME=(display_name or "").strip())
+            done = subprocess.run(
+                ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
+                capture_output=True,
+                text=True,
+                timeout=15,
+                env=env,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+            lines = [line.strip() for line in (done.stdout or "").splitlines() if line.strip()]
+            app_id = lines[0] if lines else ""
+            if not app_id or "!" not in app_id:
+                app_id = ""
+        except Exception:
+            app_id = ""
+    _STORE_APP_IDS[key] = app_id
+    return app_id
 
 
 @dataclass
@@ -229,6 +268,10 @@ class ApplicationDetector:
             reg = _app_paths_registry(exe)
             if reg:
                 return AppInfo(name=key, kind="exe", target=str(reg))
+            if spec.get("store"):
+                app_id = _store_app_id(str(spec.get("title_hint") or original))
+                if app_id:
+                    return AppInfo(name=key, kind="appx", target=app_id)
         shortcut = _start_menu_shortcut(original) or _start_menu_shortcut(key)
         if shortcut:
             return AppInfo(name=key, kind="shortcut", target=str(shortcut))
@@ -243,6 +286,11 @@ class ApplicationDetector:
                 os.startfile(info.target)  # type: ignore[attr-defined]
             elif info.kind == "shortcut":
                 os.startfile(info.target)  # type: ignore[attr-defined]
+            elif info.kind == "appx":
+                # Microsoft Store apps start through the shell apps folder.
+                subprocess.Popen(
+                    ["explorer.exe", f"shell:AppsFolder\\{info.target}"], cwd=str(Path.home())
+                )
             else:
                 subprocess.Popen([info.target], cwd=str(Path.home()))
         except Exception as exc:
@@ -286,16 +334,27 @@ class ApplicationDetector:
         key = _normalize(name)
         exe = self.exe_name(name)
         hint = self.title_hint(name).lower()
+        processes = {exe} if exe else set()
+        spec = APP_ALIASES.get(key, {})
+        processes.update(str(p).lower() for p in spec.get("processes", []))
+        processes.discard("")
         matches = []
         for info in wm.enumerate_windows():
-            if exe and info.process_name.lower() == exe:
+            if processes and info.process_name.lower() in processes:
                 matches.append(info)
-            elif hint and hint in info.title.lower() and not exe:
+            elif hint and hint in info.title.lower() and not processes:
                 matches.append(info)
         return matches
 
     def is_running(self, name: str) -> bool:
         return bool(self.running_windows(name))
+
+    def is_installed(self, name: str) -> bool:
+        try:
+            self.resolve(name)
+            return True
+        except AppNotFoundError:
+            return False
 
     def status(self) -> list[dict]:
         """Installation + running status for each known application."""

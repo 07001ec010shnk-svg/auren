@@ -431,3 +431,22 @@ def test_ui_automation_drives_real_qt_window():
             proc.wait(timeout=5)
         except Exception:
             proc.kill()
+
+
+def test_store_whatsapp_resolves_to_appx_and_launches_through_shell(monkeypatch):
+    from computer import application_detector as ad
+
+    monkeypatch.setattr(ad, "_expand", lambda pattern: [])
+    monkeypatch.setattr(ad.shutil, "which", lambda name: None)
+    monkeypatch.setattr(ad, "_app_paths_registry", lambda name: None)
+    monkeypatch.setattr(ad, "_start_menu_shortcut", lambda name: None)
+    monkeypatch.setattr(ad, "_store_app_id", lambda name: "5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App")
+    detector = ad.ApplicationDetector()
+    info = detector.resolve("WhatsApp")
+    assert info.kind == "appx"
+    assert info.target.endswith("!App")
+    popen_calls = []
+    monkeypatch.setattr(ad.subprocess, "Popen", lambda args, **kwargs: popen_calls.append(args))
+    detector.launch("WhatsApp")
+    assert popen_calls[0][0] == "explorer.exe"
+    assert popen_calls[0][1].startswith("shell:AppsFolder\\")

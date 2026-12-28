@@ -307,15 +307,17 @@ class ExecutionEngine:
             )
         before = {w.hwnd for w in wm.enumerate_windows()}
         self.apps.launch(name)
-        info = self._wait_for_app_window(name, before)
+        info = self._wait_for_app_window(name, before, timeout=20.0)
         if info is None:
             return ActionResult(
                 success=False,
-                message=f"Asked Windows to open {name}, but no window appeared within 12 seconds.",
+                message=f"Asked Windows to open {name}, but no window appeared within 20 seconds.",
                 error=f"No {name} window appeared after launch.",
             )
         focused = wm.focus_window(info.hwnd)
         self._last_window_hwnd = info.hwnd
+        # Give the new window time to finish drawing before the next action.
+        self.input.wait(1.5)
         return ActionResult(
             success=True,
             message=f"Opened {name}: {self._window_observation(info)}" + (" It is in the foreground." if focused else ""),

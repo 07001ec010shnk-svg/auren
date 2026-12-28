@@ -76,9 +76,9 @@ def build_services(config: Config, enable_hotkey: bool = True, enable_takeover: 
     detector = ApplicationDetector()
     input_controller = InputController(EMERGENCY_STOP)
     ui = UIAutomation(input_controller, EMERGENCY_STOP)
-    browser = BrowserManager(profile_dir=data_dir / "browser_profile")
     crawler = Crawl4AITool()
-    whatsapp = WhatsAppIntegration(browser, input_controller)
+    browser = BrowserManager(profile_dir=data_dir / "browser_profile", crawler=crawler)
+    whatsapp = WhatsAppIntegration(browser, input_controller, apps=detector, ui=ui)
     email = EmailIntegration(browser)
     playbooks = PlaybookStore(data_dir / "playbooks.json")
     engine = ExecutionEngine(
