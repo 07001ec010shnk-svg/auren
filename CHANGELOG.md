@@ -7,6 +7,8 @@ Auren uses semantic versions.
 ## [Unreleased]
 
 ### Added
+- First-start setup dialog (welcome, what is sent to Gemini, API key, first example task)
+  shown when no Gemini key is configured.
 - Built-in quick commands that work with no AI model and no API key: `open notepad`,
   `open calculator`, `open settings`, `open paint`, `scroll down`, `scroll up`, `press enter`,
   `press escape`, `mute`, `volume up` and `volume down`. They still pass the safety gate.

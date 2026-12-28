@@ -44,6 +44,7 @@ from app.config import APP_NAME, delete_stored_api_key, store_api_key
 from app.navigation import NavigationBar
 from app.notifications import confirm, show_toast
 from app.overlay import LiveOverlay
+from app.setup_dialog import SetupDialog
 from app.theme import COLORS
 from computer import voice
 from computer import window_manager as wm
@@ -189,6 +190,7 @@ class MainWindow(QMainWindow):
         self.go("home")
         if self.config_errors:
             self._append("Auren", "Gemini is not configured yet. Add your API key in Settings to start.", "warn")
+            QTimer.singleShot(0, self._show_first_start_setup)
 
         self._computer_timer = QTimer(self)
         self._computer_timer.setInterval(3000)
@@ -1779,16 +1781,36 @@ class MainWindow(QMainWindow):
         self._refresh_playbooks()
         self._refresh_wispr()
 
+    def _store_key(self, key: str) -> bool:
+        """Save a Gemini key in Windows Credential Manager and use it now."""
+        key = (key or "").strip()
+        if not key or not store_api_key(key):
+            return False
+        self.services.config.gemini_api_key = key
+        self.orchestrator.reset_brain()
+        self.refresh_settings()
+        self._refresh_home()
+        if self.config_errors:
+            self.config_errors = [e for e in self.config_errors if not e.startswith("Gemini API key is missing")]
+            if not self.config_errors:
+                self.setup_banner.setVisible(False)
+        return True
+
+    def _show_first_start_setup(self) -> None:
+        dialog = SetupDialog(self, save_key=self._store_key, use_example=self._setup_use_example)
+        dialog.exec()
+
+    def _setup_use_example(self, example: str) -> None:
+        self.go("home")
+        self._use_example(example)
+
     def _save_key(self) -> None:
         key = self.key_edit.text().strip()
         if not key:
             show_toast(self, "Paste a Gemini API key first.", "warning")
             return
-        if store_api_key(key):
-            self.services.config.gemini_api_key = key
-            self.orchestrator.reset_brain()
+        if self._store_key(key):
             self.key_edit.clear()
-            self.refresh_settings()
             show_toast(self, "Key saved in Windows Credential Manager.", "success")
         else:
             show_toast(self, "Could not save the key to Windows Credential Manager.", "error")
