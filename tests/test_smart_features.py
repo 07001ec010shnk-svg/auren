@@ -416,6 +416,26 @@ def test_activity_monitor_tracks_real_input_state():
     assert monitor.wait_until_idle(lambda: True, idle_for=0.05) is False
 
 
+def test_live_overlay_shows_and_clears_approval_buttons():
+    from PySide6.QtWidgets import QApplication
+
+    from app.overlay import LiveOverlay
+
+    app = QApplication.instance() or QApplication([])
+    overlay = LiveOverlay()
+    try:
+        assert overlay.approval_row.isVisibleTo(overlay) is False
+        overlay.set_approval("Send WhatsApp message to Mom", 180)
+        assert overlay.approval_row.isVisibleTo(overlay) is True
+        assert "Send WhatsApp message to Mom" in overlay.approval_label.text()
+        assert "180s" in overlay.approval_label.text()
+        overlay.clear_approval()
+        assert overlay.approval_row.isVisibleTo(overlay) is False
+    finally:
+        overlay.deleteLater()
+        app.processEvents()
+
+
 def test_preview_never_focuses_and_skips_private_windows(monkeypatch):
     import PIL.ImageGrab
 

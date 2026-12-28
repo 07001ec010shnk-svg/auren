@@ -4,6 +4,7 @@ from __future__ import annotations
 import html
 import io
 import os
+import time
 from pathlib import Path
 from typing import Any
 
@@ -162,6 +163,7 @@ class MainWindow(QMainWindow):
         self.setMinimumSize(1160, 760)
 
         self._approval_request: dict[str, Any] | None = None
+        self._approval_deadline: float = 0.0
         self._consent_request_id: str | None = None
         self._busy = False
         self._last_task_text = ""
@@ -197,6 +199,9 @@ class MainWindow(QMainWindow):
         self._overlay_timer.setInterval(350)
         self._overlay_timer.timeout.connect(self._update_overlay_preview)
         self._overlay_timer.start()
+        self._approval_timer = QTimer(self)
+        self._approval_timer.setInterval(1000)
+        self._approval_timer.timeout.connect(self._tick_approval)
         self._teach_timer = QTimer(self)
         self._teach_timer.setInterval(400)
         self._teach_timer.timeout.connect(self._refresh_teach_status)
@@ -1170,8 +1175,12 @@ class MainWindow(QMainWindow):
         self.approval_panel.setVisible(False)
         self.consent_panel.setVisible(False)
         self.question_panel.setVisible(False)
+        self._approval_timer.stop()
+        self._approval_deadline = 0.0
         self._approval_request = None
         self._consent_request_id = None
+        if self._overlay is not None:
+            self._overlay.clear_approval()
 
     def _pause(self) -> None:
         self.orchestrator.pause()
@@ -1402,16 +1411,48 @@ class MainWindow(QMainWindow):
         self.approval_consequences.setText(
             "Consequences: " + str(request.get("consequences", "")) + " This approval is valid only for this exact action."
         )
-        ttl = max(1, int(float(request.get("expires_at", 0)) - __import__("time").time()))
-        self.approval_expiry.setText(f"Expires in about {ttl}s")
+        self._approval_deadline = float(request.get("expires_at", 0))
         self.approve_btn.setEnabled(True)
         self.deny_btn.setEnabled(True)
         self.approval_panel.setVisible(True)
+        self._approval_timer.start()
+        self._tick_approval()
+        self._status_pill("waiting_approval", "Approval needed: " + str(request.get("title", ""))[:70])
+        if self.live_btn.isChecked():
+            overlay = self._ensure_overlay()
+            overlay.set_approval(str(request.get("title", "")), max(0, int(self._approval_deadline - time.time())))
+            overlay.show_without_focus()
         self._append("Auren", "I need your approval before this action:\n" + str(request.get("title", "")), "warn")
-        show_toast(self, "Approval needed in the Assistant panel.", "warning")
+        show_toast(self, "Approval needed. Use the Assistant panel or the live view panel.", "warning")
+
+    def _tick_approval(self) -> None:
+        request = self._approval_request
+        if not request:
+            self._approval_timer.stop()
+            return
+        remaining = max(0, int(self._approval_deadline - time.time()))
+        if remaining <= 0:
+            # The orchestrator expires the request on its own. Hide the stale card.
+            self._approval_timer.stop()
+            self._approval_request = None
+            self.approval_panel.setVisible(False)
+            self.approve_btn.setEnabled(False)
+            self.deny_btn.setEnabled(False)
+            self.approval_expiry.setText("Expired")
+            if self._overlay is not None:
+                self._overlay.clear_approval()
+            return
+        self.approval_expiry.setText(f"Expires in {remaining}s")
+        title = str(request.get("title", ""))
+        self.top_status_detail.setText(f"Approval needed: {title[:55]} ({remaining}s)")
+        if self._overlay is not None:
+            self._overlay.set_approval(title, remaining)
 
     def _on_approval_resolved(self, ev: dict) -> None:
         request = ev.get("request", {})
+        self._approval_timer.stop()
+        if self._overlay is not None:
+            self._overlay.clear_approval()
         if self._approval_request and request.get("id") == self._approval_request.get("id"):
             self._approval_request = None
             self.approval_panel.setVisible(False)
@@ -1498,6 +1539,7 @@ class MainWindow(QMainWindow):
                 pass
         self._append_final(status, summary)
         self._set_busy(False)
+        self._approval_timer.stop()
         self._approval_request = None
         self._consent_request_id = None
         self.approval_panel.setVisible(False)
@@ -1844,6 +1886,8 @@ class MainWindow(QMainWindow):
             overlay.pause_clicked.connect(self._pause)
             overlay.resume_clicked.connect(self._resume)
             overlay.stop_clicked.connect(self._stop)
+            overlay.approve_clicked.connect(lambda: self._resolve_approval(True))
+            overlay.deny_clicked.connect(lambda: self._resolve_approval(False))
             self._overlay = overlay
         return self._overlay
 
