@@ -18,6 +18,7 @@ from typing import Any, Callable
 
 from agent.execution_engine import ExecutionEngine
 from agent.progress_guard import ProgressGuard
+from agent.quick_commands import match_quick_command
 from agent.recovery_manager import RecoveryAction, RecoveryManager
 from agent.state_manager import StateManager
 from agent.task_context import StepEntry, TaskContext
@@ -910,6 +911,26 @@ class Orchestrator:
         if blocked.blocked:
             self._emit("blocked", task_id=ctx.task_id, reason=blocked.reason, message=blocked.message, categories=list(blocked.categories))
             return self._finish(ctx, TaskStatus.BLOCKED, blocked.message, result=blocked.reason)
+
+        # Fixed local commands run with no AI call, through the same safety gate.
+        quick = match_quick_command(text)
+        if quick is not None:
+            ctx.goal = text
+            self.state.set_goal(ctx.task_id, ctx.goal)
+            decision = self.policy.evaluate(quick, task_id=ctx.task_id, goal_text=text)
+            if decision.blocked:
+                self._emit("blocked", task_id=ctx.task_id, reason=decision.reason, message=decision.reason)
+                return self._finish(ctx, TaskStatus.BLOCKED, decision.reason, result=decision.reason)
+            if not decision.requires_approval:
+                self._emit("assistant_message", task_id=ctx.task_id, text="Running a built-in quick command (no AI).", role="status")
+                self._emit("action_selected", task_id=ctx.task_id, action=quick.model_dump(), description=quick.describe(), reason=quick.reason)
+                self._emit("action_started", task_id=ctx.task_id, action=quick.model_dump(), description=quick.describe(), risk=decision.risk.value)
+                result = self.engine.execute(quick)
+                verify = self.verifier.verify(quick, result)
+                self._record(ctx, quick, result, verified=verify.verified, risk=decision.risk)
+                if result.success:
+                    return self._finish(ctx, TaskStatus.COMPLETED, result.message or result.summary() or "Done.")
+                return self._finish(ctx, TaskStatus.FAILED, result.error or result.message or "The quick command failed.")
 
         self._set_status(ctx, TaskStatus.RUNNING, "Understanding your request...")
         self._emit("assistant_message", task_id=ctx.task_id, text="Understanding your request...", role="status")

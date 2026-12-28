@@ -39,6 +39,7 @@ from PySide6.QtWidgets import (
 )
 
 from ai.model_manager import check_gemini
+from agent.quick_commands import match_quick_command
 from app.config import APP_NAME, delete_stored_api_key, store_api_key
 from app.navigation import NavigationBar
 from app.notifications import confirm, show_toast
@@ -1013,13 +1014,12 @@ class MainWindow(QMainWindow):
     # ---- status helpers ---------------------------------------------------
     def _set_busy(self, busy: bool) -> None:
         self._busy = busy
-        has_key = bool(self.services.config.gemini_api_key)
-        can_start = not busy and has_key
-        self.send_btn.setEnabled(can_start)
+        # Quick commands work without a key; _task_start_allowed checks the key for AI tasks.
+        self.send_btn.setEnabled(not busy)
         self.task_input.setEnabled(not busy)
-        self.assistant_send_btn.setEnabled(can_start)
+        self.assistant_send_btn.setEnabled(not busy)
         self.assistant_input.setEnabled(not busy)
-        self.retry_btn.setEnabled(bool(can_start and self._last_task_text))
+        self.retry_btn.setEnabled(bool(not busy and self._last_task_text))
         self.pause_btn.setEnabled(busy)
         self.resume_btn.setEnabled(False)
         self.stop_btn.setEnabled(busy)
@@ -1068,10 +1068,9 @@ class MainWindow(QMainWindow):
         self.plan_only_check.blockSignals(True)
         self.plan_only_check.setChecked(bool(self.services.settings.get_bool("plan_only", False)))
         self.plan_only_check.blockSignals(False)
-        has_key = bool(self.services.config.gemini_api_key)
-        self.send_btn.setEnabled(not self._busy and has_key)
-        self.assistant_send_btn.setEnabled(not self._busy and has_key)
-        self.retry_btn.setEnabled(not self._busy and has_key and bool(self._last_task_text))
+        self.send_btn.setEnabled(not self._busy)
+        self.assistant_send_btn.setEnabled(not self._busy)
+        self.retry_btn.setEnabled(not self._busy and bool(self._last_task_text))
 
     def _refresh_wispr(self) -> None:
         try:
@@ -1118,7 +1117,7 @@ class MainWindow(QMainWindow):
         if not text:
             show_toast(self, "Type a task first, or pick an example.", "warning")
             return
-        if not self._task_start_allowed():
+        if not self._task_start_allowed(text):
             return
         if self._start_task_text(text):
             edit.clear()
@@ -1134,11 +1133,11 @@ class MainWindow(QMainWindow):
         if not text:
             show_toast(self, "There is no earlier task to retry.", "warning")
             return
-        if not self._task_start_allowed():
+        if not self._task_start_allowed(text):
             return
         self._start_task_text(text)
 
-    def _task_start_allowed(self) -> bool:
+    def _task_start_allowed(self, text: str = "") -> bool:
         if self.services.emergency.is_stopped():
             show_toast(self, "Emergency stop is active. Clear it in Safety first.", "warning")
             self.go("safety")
@@ -1146,8 +1145,8 @@ class MainWindow(QMainWindow):
         if self.orchestrator.is_running or self._busy:
             show_toast(self, "Auren is already working on a task. Stop it first.", "warning")
             return False
-        if not self.services.config.gemini_api_key:
-            show_toast(self, "Add your Gemini API key in Settings first.", "error")
+        if not self.services.config.gemini_api_key and match_quick_command(text) is None:
+            show_toast(self, "Add your Gemini API key in Settings first. Built-in commands like 'open notepad' work without a key.", "error")
             self.go("settings")
             return False
         return True

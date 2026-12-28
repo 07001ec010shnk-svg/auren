@@ -7,6 +7,9 @@ Auren uses semantic versions.
 ## [Unreleased]
 
 ### Added
+- Built-in quick commands that work with no AI model and no API key: `open notepad`,
+  `open calculator`, `open settings`, `open paint`, `scroll down`, `scroll up`, `press enter`,
+  `press escape`, `mute`, `volume up` and `volume down`. They still pass the safety gate.
 - Plan only mode: a checkbox on Home makes Auren show the plan and run no actions.
 - The approval card shows a live countdown (seconds left) and hides itself when the approval expires.
 - The live view panel shows a pending approval with Approve and Deny buttons, and the top bar

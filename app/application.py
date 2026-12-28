@@ -258,8 +258,15 @@ def main(argv: list[str] | None = None) -> int:
         return _print_model_list(config)
 
     if args.task:
-        if errors:
-            for error in errors:
+        from agent.quick_commands import match_quick_command
+
+        quick_ok = match_quick_command(args.task) is not None
+        blocking = [
+            e for e in errors
+            if not (quick_ok and e.startswith("Gemini API key is missing"))
+        ]
+        if blocking:
+            for error in blocking:
                 print("CONFIG ERROR:", error)
             return 2
         return _run_headless(config, args.task)
