@@ -28,9 +28,12 @@ from PySide6.QtWidgets import (
     QPlainTextEdit,
     QProgressBar,
     QPushButton,
+    QMenu,
     QScrollArea,
     QSpinBox,
     QStackedWidget,
+    QStyle,
+    QSystemTrayIcon,
     QTableWidget,
     QTableWidgetItem,
     QTextBrowser,
@@ -41,6 +44,7 @@ from PySide6.QtWidgets import (
 from ai.model_manager import check_gemini
 from agent.quick_commands import match_quick_command
 from app.config import APP_NAME, delete_stored_api_key, store_api_key
+from app.hotkeys import TALK_HOTKEY, GlobalHotkeys
 from app.navigation import NavigationBar
 from app.notifications import confirm, show_toast
 from app.overlay import LiveOverlay
@@ -103,6 +107,8 @@ _STATUS_COLORS = {
 
 class _Bridge(QObject):
     event = Signal(dict)
+    hotkey_open = Signal()
+    hotkey_talk = Signal()
 
 
 class WorkerThread(QThread):
@@ -180,10 +186,19 @@ class MainWindow(QMainWindow):
 
         self.bridge = _Bridge(self)
         self.bridge.event.connect(self.on_agent_event)
+        self.bridge.hotkey_open.connect(self._on_open_hotkey)
+        self.bridge.hotkey_talk.connect(self._on_talk_hotkey)
         self.orchestrator.subscribe(self._forward_event)
 
         self._build_ui()
         self._wire_signals()
+        self._build_tray()
+        # Ctrl+Alt+Space shows Auren; Ctrl+Alt+V starts voice input.
+        self._hotkeys = GlobalHotkeys(
+            lambda: self.bridge.hotkey_open.emit(),
+            lambda: self.bridge.hotkey_talk.emit(),
+        )
+        self._hotkeys.start()
         # Wispr Flow check scans processes; it runs when Settings is opened.
         self._refresh_home()
         self._refresh_playbooks()
@@ -968,6 +983,50 @@ class MainWindow(QMainWindow):
         self._history_search_timer.setSingleShot(True)
         self._history_search_timer.setInterval(300)
         self._history_search_timer.timeout.connect(self.refresh_history)
+
+    # ---- tray and global hotkeys ------------------------------------------
+    def _build_tray(self) -> None:
+        self.tray: QSystemTrayIcon | None = None
+        if not QSystemTrayIcon.isSystemTrayAvailable():
+            return
+        tray = QSystemTrayIcon(self.style().standardIcon(QStyle.SP_ComputerIcon), self)
+        tray.setToolTip("Auren — Universal AI Computer Operator")
+        menu = QMenu(self)
+        menu.addAction("Show Auren  (Ctrl+Alt+Space)", self._on_open_hotkey)
+        menu.addAction(f"Speak task  ({TALK_HOTKEY})", self._on_talk_hotkey)
+        menu.addSeparator()
+        menu.addAction("Pause task", self._pause)
+        menu.addAction("Stop task", self._stop)
+        menu.addAction("Emergency stop", self._emergency_now)
+        menu.addSeparator()
+        menu.addAction("Quit Auren", self.close)
+        tray.setContextMenu(menu)
+        tray.activated.connect(self._on_tray_activated)
+        tray.show()
+        self.tray = tray
+
+    def _on_tray_activated(self, reason) -> None:
+        if reason == QSystemTrayIcon.DoubleClick:
+            self._show_window()
+
+    def _show_window(self) -> None:
+        self.setWindowState(self.windowState() & ~Qt.WindowMinimized | Qt.WindowActive)
+        self.show()
+        self.activateWindow()
+        self.raise_()
+
+    def _on_open_hotkey(self) -> None:
+        self._show_window()
+        self.go("home")
+        self.task_input.setFocus()
+
+    def _on_talk_hotkey(self) -> None:
+        self._show_window()
+        self.go("home")
+        if self._busy:
+            show_toast(self, "Auren is busy. Stop the task before you speak a new one.", "warning")
+            return
+        self._start_mic()
 
     # ---- navigation -------------------------------------------------------
     def go(self, key: str) -> None:
@@ -2132,6 +2191,15 @@ class MainWindow(QMainWindow):
             pass
         try:
             self.services.emergency.stop_hotkey_listener()
+        except Exception:
+            pass
+        try:
+            self._hotkeys.stop()
+        except Exception:
+            pass
+        try:
+            if self.tray is not None:
+                self.tray.hide()
         except Exception:
             pass
         super().closeEvent(event)

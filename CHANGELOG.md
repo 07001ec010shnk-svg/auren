@@ -7,6 +7,9 @@ Auren uses semantic versions.
 ## [Unreleased]
 
 ### Added
+- A tray icon with Show, Speak task, Pause, Stop task, Emergency stop and Quit.
+- Global hotkeys `Ctrl + Alt + Space` (show Auren and focus the task box) and `Ctrl + Alt + V`
+  (start voice input from any app).
 - First-start setup dialog (welcome, what is sent to Gemini, API key, first example task)
   shown when no Gemini key is configured.
 - Built-in quick commands that work with no AI model and no API key: `open notepad`,

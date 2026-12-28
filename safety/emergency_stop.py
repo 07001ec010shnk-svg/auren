@@ -21,7 +21,7 @@ MOD_CONTROL = 0x0002
 MOD_SHIFT = 0x0004
 MOD_NOREPEAT = 0x4000
 
-_VK_NAMES = {"s": 0x53}
+_VK_NAMES = {"s": 0x53, "space": 0x20}
 
 
 class EmergencyStopActive(RuntimeError):
